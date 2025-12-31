@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>GD Mobile Pro</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #000; font-family: sans-serif; touch-action: none; }
+        #game-container { position: relative; width: 100vw; height: 100vh; display: flex; justify-content: center; align-items: center; }
+        
+        /* This makes the game fit any phone screen */
+        canvas { 
+            display: none; /* Hidden until Play is pressed */
+            background: #000; 
+            border: 2px solid #333; 
+            width: 100%; 
+            height: auto; 
+            max-width: 800px;
+        }
+        
+        .overlay {
+            position: absolute; width: 100%; height: 100%;
+            display: flex; flex-direction: column; justify-content: center; 
+            align-items: center; z-index: 100; background: #000;
+        }
+        
+        .btn {
+            background: #00ff88; border: none; padding: 20px; margin: 10px;
+            width: 250px; font-weight: bold; font-size: 22px; border-radius: 15px;
+            box-shadow: 0 5px #009955; color: black;
+        }
+        .btn:active { transform: translateY(4px); box-shadow: none; }
+
+        #ui { position: absolute; top: 10px; width: 90%; color: white; display: none; z-index: 50; }
+        #progress-bar { width: 100%; height: 10px; background: #222; border-radius: 5px; overflow: hidden; }
+        #progress-fill { width: 0%; height: 100%; background: #00ff88; }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="boot-screen" class="overlay">
+        <h1 style="color:white; font-size: 40px;">GEOMETRY <span style="color:#00ff88">DASH</span></h1>
+        <button class="btn" onclick="bootGame()">TAP TO PLAY</button>
+    </div>
+
+    <div id="menu" class="overlay" style="display:none">
+        <button class="btn" onclick="startLevel(1)">STEREO MADNESS</button>
+        <button class="btn" onclick="startLevel(2)" style="background:#00ccff">BACK ON TRACK</button>
+        <button class="btn" onclick="startLevel(3)" style="background:#ff4444">POLARGEIST</button>
+    </div>
+
+    <div id="ui">
+        <div style="display:flex; justify-content:space-between; margin-bottom:5px; font-weight:bold;">
+            <span id="lvl-name">LEVEL</span>
+            <span id="percent">0%</span>
+        </div>
+        <div id="progress-bar"><div id="progress-fill"></div></div>
+    </div>
+    
+    <canvas id="gameCanvas" width="800" height="400"></canvas>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const bgMusic = new Audio();
+
+let isPlaying = false, isShip = false, frame = 0, currentLvlId = 1;
+let isHolding = false;
+
+const levels = {
+    1: { name: "Stereo Madness", color: "#0066ff", music: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3", data: [0,0,0,1,0,0,1,0,5,0,0,1,1,0,0,1,0,2] },
+    2: { name: "Back on Track", color: "#6600ff", music: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-8.mp3", data: [0,0,1,0,3,0,0,5,0,0,4,0,1,0,2] },
+    3: { name: "Polargeist", color: "#ff4400", music: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3", data: [0,1,0,5,0,3,0,5,0,4,0,1,0,5,2] }
+};
+
+let player = { x: 100, y: 310, size: 30, dy: 0, rot: 0, alive: true };
+
+// FORCES THE PHONE TO START
+function bootGame() {
+    document.getElementById('boot-screen').style.display = 'none';
+    document.getElementById('menu').style.display = 'flex';
+    // This empty play/pause unlocks audio for the whole session
+    bgMusic.play().then(() => bgMusic.pause()).catch(e => console.log(e));
+}
+
+function startLevel(id) {
+    currentLvlId = id;
+    bgMusic.src = levels[id].music;
+    bgMusic.play();
+    document.getElementById('menu').style.display = 'none';
+    document.getElementById('ui').style.display = 'block';
+    canvas.style.display = 'block';
+    document.getElementById('lvl-name').innerText = levels[id].name;
+    respawn();
+    isPlaying = true;
+}
+
+function respawn() {
+    player.x = 100; player.y = 310; player.dy = 0; player.rot = 0;
+    player.alive = true; isShip = false;
+}
+
+// MOBILE TOUCH EVENTS
+window.addEventListener('touchstart', (e) => {
+    isHolding = true;
+    if (isPlaying && !isShip && player.y >= 310) player.dy = -12;
+}, {passive: false});
+
+window.addEventListener('touchend', () => { isHolding = false; });
+
+function update() {
+    if (!isPlaying || !player.alive) return;
+    frame++;
+
+    if (isShip) {
+        if (isHolding) player.dy -= 0.75;
+        player.dy += 0.38;
+        player.rot = player.dy * 2.5;
+        if (player.y > 310) { player.y = 310; player.dy = 0; }
+        if (player.y < 10) { player.y = 10; player.dy = 0; }
+    } else {
+        player.dy += 0.68;
+        if (player.y < 310) player.rot += 5;
+        else {
+            player.y = 310; player.dy = 0;
+            player.rot = Math.round(player.rot / 90) * 90;
+        }
+    }
+    
+    player.y += player.dy;
+    player.x += 6.5;
+
+    let data = levels[currentLvlId].data;
+    data.forEach((type, i) => {
+        let ox = i * 280;
+        if (type === 1 && Math.abs(player.x - ox) < 30 && player.y > 280) respawn();
+        if (type === 3 && Math.abs(player.x - ox) < 20) isShip = true;
+        if (type === 4 && Math.abs(player.x - ox) < 20) isShip = false;
+        if (type === 2 && player.x > ox) { isPlaying = false; location.reload(); }
+    });
+
+    let prog = Math.min((player.x / (data.length * 280)) * 100, 100);
+    document.getElementById('progress-fill').style.width = prog + "%";
+    document.getElementById('percent').innerText = Math.floor(prog) + "%";
+}
+
+function draw() {
+    let lvlCol = levels[currentLvlId].color;
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.globalAlpha = 0.2;
+    ctx.fillStyle = lvlCol; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.globalAlpha = 1.0;
+
+    let camX = player.x - 150;
+    levels[currentLvlId].data.forEach((type, i) => {
+        let x = i * 280 - camX;
+        if (type === 1) { 
+            ctx.fillStyle = "#fff"; ctx.beginPath();
+            ctx.moveTo(x, 340); ctx.lineTo(x+20, 290); ctx.lineTo(x+40, 340); ctx.fill();
+        }
+        if (type === 3) { ctx.fillStyle = "#00ff00"; ctx.fillRect(x, 150, 10, 190); }
+    });
+
+    ctx.save();
+    ctx.translate(player.x - camX + 15, player.y + 15);
+    ctx.rotate(player.rot * Math.PI / 180);
+    ctx.fillStyle = isShip ? "#ffcc00" : "#00ffff";
+    ctx.fillRect(-15, -15, 30, 30);
+    ctx.strokeStyle = "white"; ctx.strokeRect(-15,-15,30,30);
+    ctx.restore();
+
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 340, canvas.width, 60);
+    ctx.strokeStyle = "#fff"; ctx.strokeRect(-5, 340, canvas.width+10, 2);
+}
+
+function loop() {
+    update();
+    draw();
+    requestAnimationFrame(loop);
+}
+loop();
+</script>
+</body>
+</html>
